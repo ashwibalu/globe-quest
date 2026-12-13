@@ -9,7 +9,13 @@
   const MARKER_PX = 4;          // countries smaller than this on screen get a clickable dot
   const NAME_FIX = { Kosovo: 'XK', Somaliland: '706', 'N. Cyprus': '196' }; // map shapes without ISO ids
   const REGIONS = ['Africa', 'Americas', 'Asia', 'Europe', 'Oceania'];
-  const PALETTE = ['#6f9473', '#8c9c69', '#a08c68', '#7a92a0', '#927b92', '#6c9c8f', '#9a8577', '#8494b8'];
+  // Lit-globe palette: ivory and parchment land, misty sea, amber lamp light.
+  const PALETTE = ['#f4ead3', '#efe0c0', '#f7f0de', '#eadbb8', '#f1e4c9', '#e8d7b2', '#f5ecd6', '#ecdfc3'];
+  const COL = {
+    target: '#e3a640', right: '#8db07f', missed: '#d98a63', wrong: '#cf5f4e', selected: '#e9b85c',
+    dimmed: '#d5d3cc', hover: '#e8b04a',
+    mastery: { unseen: '#e2ddd2', weak: '#d98272', learning: '#e7bd62', mastered: '#93b585' },
+  };
 
   const byId = new Map(window.COUNTRIES.map(c => [c.id, { ...c, features: [] }]));
   const countries = [...byId.values()];
@@ -96,9 +102,10 @@
 
   function resize() {
     const dpr = window.devicePixelRatio || 1;
-    W = innerWidth; H = innerHeight;
-    canvas.width = W * dpr; canvas.height = H * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const r = canvas.getBoundingClientRect();
+    W = Math.round(r.width) || innerWidth; H = Math.round(r.height) || innerHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
     requestDraw();
   }
 
@@ -114,19 +121,19 @@
     if (S.flash && S.flash.c === c && now < S.flash.until) return S.flash.color;
     if (q && c) {
       const st = q.status.get(c.id);
-      if (st === 'target') return '#ffc548';
-      if (st === 'right') return '#3ddc84';
-      if (st === 'missed') return '#ff8a5b';
+      if (st === 'target') return COL.target;
+      if (st === 'right') return COL.right;
+      if (st === 'missed') return COL.missed;
     }
-    if (S.mode === 'explore' && c && c === S.selected) return '#5fb4ff';
+    if (S.mode === 'explore' && c && c === S.selected) return COL.selected;
     let base;
     if (S.mode === 'explore' && S.mastery && c && c.sovereign) {
-      base = { unseen: '#46546d', weak: '#e05a66', learning: '#e0b040', mastered: '#3fbf78' }[level(c)];
+      base = COL.mastery[level(c)];
     } else {
       base = c ? c.color : (f ? f.color : PALETTE[0]);
     }
-    if (S.region !== 'World' && !inRegion(c)) base = '#24324a';
-    if (c && c === S.hover) base = d3.color(base).brighter(0.7).formatHex();
+    if (S.region !== 'World' && !inRegion(c)) base = COL.dimmed;
+    if (c && c === S.hover) base = d3.interpolateRgb(base, COL.hover)(0.45);
     return base;
   }
 
@@ -136,22 +143,28 @@
     const [cx, cy] = projection.translate();
     const r = projection.scale();
 
-    // atmosphere
-    const glow = ctx.createRadialGradient(cx, cy, r * 0.96, cx, cy, r * 1.18);
-    glow.addColorStop(0, 'rgba(95,180,255,0.32)');
-    glow.addColorStop(1, 'rgba(95,180,255,0)');
+    // soft shadow on the "table" and a warm lamp glow around the globe
+    ctx.save();
+    ctx.shadowColor = 'rgba(90,70,40,0.28)'; ctx.shadowBlur = r * 0.18; ctx.shadowOffsetY = r * 0.06;
+    ctx.fillStyle = '#d9dde0';
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.fill();
+    ctx.restore();
+    const glow = ctx.createRadialGradient(cx, cy, r * 0.95, cx, cy, r * 1.22);
+    glow.addColorStop(0, 'rgba(255,228,170,0.45)');
+    glow.addColorStop(1, 'rgba(255,228,170,0)');
     ctx.fillStyle = glow;
-    ctx.beginPath(); ctx.arc(cx, cy, r * 1.18, 0, 2 * Math.PI); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, r * 1.22, 0, 2 * Math.PI); ctx.fill();
 
-    // ocean
-    const ocean = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.05, cx, cy, r);
-    ocean.addColorStop(0, '#2463a8');
-    ocean.addColorStop(1, '#0a1c3a');
+    // ocean: frosted grey-blue, lit from inside
+    const ocean = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.3, r * 0.05, cx, cy, r);
+    ocean.addColorStop(0, '#eef1f1');
+    ocean.addColorStop(0.55, '#d3dade');
+    ocean.addColorStop(1, '#aeb9c1');
     ctx.fillStyle = ocean;
     ctx.beginPath(); path({ type: 'Sphere' }); ctx.fill();
 
     ctx.beginPath(); path(graticule);
-    ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 0.6; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 0.6; ctx.stroke();
 
     // land
     for (const f of features) {
@@ -160,13 +173,28 @@
       ctx.fill();
     }
     ctx.beginPath(); path(borders);
-    ctx.strokeStyle = 'rgba(6,12,26,0.8)'; ctx.lineWidth = zoom > 4 ? 1 : 0.6; ctx.stroke();
+    ctx.strokeStyle = 'rgba(150,128,92,0.75)'; ctx.lineWidth = zoom > 4 ? 0.9 : 0.5; ctx.stroke();
+
+    // inner light: warm centre, slightly darker rim, like a lamp inside the globe
+    const light = ctx.createRadialGradient(cx - r * 0.15, cy - r * 0.2, 0, cx, cy, r);
+    light.addColorStop(0, 'rgba(255,246,220,0.35)');
+    light.addColorStop(0.6, 'rgba(255,246,220,0)');
+    light.addColorStop(1, 'rgba(110,115,120,0.22)');
+    ctx.fillStyle = light;
+    ctx.beginPath(); path({ type: 'Sphere' }); ctx.fill();
+
+    // chrome meridian ring
+    const ring = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    ring.addColorStop(0, '#ffffff'); ring.addColorStop(0.35, '#9aa0a6');
+    ring.addColorStop(0.6, '#f4f5f6'); ring.addColorStop(1, '#7d838a');
+    ctx.beginPath(); ctx.arc(cx, cy, r + 1.5, 0, 2 * Math.PI);
+    ctx.strokeStyle = ring; ctx.lineWidth = 2.5; ctx.stroke();
 
     // outline emphasised countries
     for (const c of emphasised()) {
       if (!c.features.length) continue;
       ctx.beginPath(); c.features.forEach(f => path(f));
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.strokeStyle = '#5a4a32'; ctx.lineWidth = 1.6; ctx.stroke();
     }
 
     drawMarkers(now);
@@ -194,7 +222,7 @@
       ctx.fillStyle = fillFor(c, null, now);
       ctx.fill();
       ctx.lineWidth = 1.2;
-      ctx.strokeStyle = inRegion(c) ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.25)';
+      ctx.strokeStyle = inRegion(c) ? 'rgba(120,100,70,0.9)' : 'rgba(120,100,70,0.3)';
       ctx.stroke();
       markerHits.push({ c, x, y });
     }
@@ -215,7 +243,7 @@
     const [x, y] = projection(c.centroid);
     const t = (now % 1400) / 1400;
     ctx.beginPath(); ctx.arc(x, y, 8 + t * 18, 0, 2 * Math.PI);
-    ctx.strokeStyle = `rgba(255,197,72,${1 - t})`; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.strokeStyle = `rgba(214,148,40,${1 - t})`; ctx.lineWidth = 2.5; ctx.stroke();
   }
 
   function drawLabels(now) {
@@ -226,12 +254,12 @@
       drawn.add(c);
       const [x, y] = projection(c.centroid);
       const small = s * c.rAng < 10;
-      ctx.font = strong ? '700 14px system-ui, sans-serif' : '600 11px system-ui, sans-serif';
+      ctx.font = strong ? '700 14px "Segoe UI", system-ui, sans-serif' : '600 11px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const ty = small ? y - (strong ? 18 : 11) : y;
-      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(4,8,18,0.85)'; ctx.lineJoin = 'round';
+      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(255,251,240,0.9)'; ctx.lineJoin = 'round';
       ctx.strokeText(c.name, x, ty);
-      ctx.fillStyle = strong ? '#ffffff' : 'rgba(255,255,255,0.88)';
+      ctx.fillStyle = strong ? '#2b2620' : 'rgba(60,52,40,0.85)';
       ctx.fillText(c.name, x, ty);
     };
 
@@ -259,7 +287,20 @@
     if (p[1] < y0 - 0.01 || p[1] > y1 + 0.01) return false;
     return x0 <= x1 ? p[0] >= x0 - 0.01 && p[0] <= x1 + 0.01 : p[0] >= x0 || p[0] <= x1;
   }
+  // Pointer position in the canvas's own coordinates, so clicks line up with what is drawn
+  // even if the canvas is offset or scaled (mobile address bars, embedded previews, zoom).
+  function local(e) {
+    const r = canvas.getBoundingClientRect();
+    return [(e.clientX - r.left) * (W / (r.width || W)), (e.clientY - r.top) * (H / (r.height || H))];
+  }
+  function countryAt(p) {
+    for (const f of features) {
+      if (inBounds(f.bounds, p) && d3.geoContains(f, p)) return f;
+    }
+    return null;
+  }
   function hitTest(x, y) {
+    updateProjection(); // make sure we test against the view that is on screen
     // Dots for tiny countries win when you click right on them; a near miss only counts
     // if there is no other country under the pointer.
     let best = null, bd = 10;
@@ -270,13 +311,25 @@
     if (!onSphere(x, y)) return best ? { c: best, lonlat: best.centroid } : null;
     const p = projection.invert([x, y]);
     if (best && bd <= 5.5) return { c: best, lonlat: p };
-    for (const f of features) {
-      if (inBounds(f.bounds, p) && d3.geoContains(f, p)) {
-        return { c: f.c, name: f.properties.name, lonlat: p };
+    const f = countryAt(p);
+    if (f) return { c: f.c, name: f.properties.name, lonlat: p };
+    if (best) return { c: best, lonlat: p };
+    // Near miss: a click just off a coastline or small island counts as that country.
+    const near = nearestLand(x, y);
+    if (near) return { c: near.c, name: near.properties.name, lonlat: p };
+    return { c: null, ocean: true, lonlat: p };
+  }
+  function nearestLand(x, y) {
+    for (const rad of [3, 6, 9]) {
+      for (let k = 0; k < 12; k++) {
+        const a = k * Math.PI / 6 + (rad === 6 ? Math.PI / 12 : 0);
+        const sx = x + rad * Math.cos(a), sy = y + rad * Math.sin(a);
+        if (!onSphere(sx, sy)) continue;
+        const f = countryAt(projection.invert([sx, sy]));
+        if (f) return f;
       }
     }
-    if (best) return { c: best, lonlat: p };
-    return { c: null, ocean: true, lonlat: p };
+    return null;
   }
 
   // ---------- Camera ----------
@@ -369,14 +422,14 @@
         return;
       }
     }
-    hover(e.clientX, e.clientY);
+    hover(...local(e), e.clientX, e.clientY);
   });
   const endPointer = e => {
     const wasClick = pointers.size === 1 && dragStart && !moved;
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
     if (pointers.size === 0) { dragStart = null; dragging = false; canvas.classList.remove('dragging'); }
-    if (wasClick && e.type === 'pointerup') click(e.clientX, e.clientY);
+    if (wasClick && e.type === 'pointerup') click(...local(e));
   };
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
@@ -395,13 +448,13 @@
     return S.mode === 'explore' || (q && q.answered) || (q && q.done);
   }
 
-  function hover(x, y) {
+  function hover(x, y, px = x, py = y) {
     const hit = hitTest(x, y);
     const c = hit && hit.c;
     if (c !== S.hover) { S.hover = c; requestDraw(); }
     if (hit && (c || hit.name) && !hit.ocean && namesAllowed()) {
       tooltip.innerHTML = c ? `${flagImg(c, 'sm')} ${esc(c.name)}` : esc(hit.name);
-      tooltip.style.left = x + 'px'; tooltip.style.top = y + 'px';
+      tooltip.style.left = px + 'px'; tooltip.style.top = py + 'px';
       tooltip.hidden = false;
     } else {
       tooltip.hidden = true;
@@ -662,7 +715,7 @@
 
   function flash(c, ms = 2200) {
     if (!c) return;
-    S.flash = { c, until: performance.now() + ms, color: '#ff5d6c' };
+    S.flash = { c, until: performance.now() + ms, color: COL.wrong };
     requestDraw();
   }
 
@@ -704,7 +757,7 @@
     $('#progress-total').innerHTML = `
       <div class="total"><b>${all.mastered}</b> / ${sovereign.length} countries mastered</div>
       ${bar(all, sovereign.length)}
-      <div class="legend"><span><i style="background:#3fbf78"></i>mastered</span><span><i style="background:#e0b040"></i>learning</span><span><i style="background:#e05a66"></i>missed last time</span></div>`;
+      <div class="legend"><span><i class="m"></i>mastered</span><span><i class="l"></i>learning</span><span><i class="w"></i>missed last time</span></div>`;
     $('#progress-regions').innerHTML = REGIONS.map(R => {
       const list = sovereign.filter(c => c.region === R);
       const r = count(list);
@@ -715,7 +768,7 @@
   // ---------- UI wiring ----------
   function buildRegionSelect() {
     const sel = $('#region');
-    let html = `<option value="World">🌐 Whole world (${sovereign.length})</option>`;
+    let html = `<option value="World">Whole world (${sovereign.length})</option>`;
     for (const R of REGIONS) {
       const list = sovereign.filter(c => c.region === R);
       const subs = [...new Set(list.map(c => c.subregion))].sort();
@@ -847,6 +900,7 @@
     });
 
     window.addEventListener('resize', resize);
+    if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
   }
 
   // ---------- Helpers ----------
