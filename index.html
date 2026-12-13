@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Globe Quest: learn where every country is</title>
+  <meta name="description" content="A spinning-globe game for learning the location of all 197 countries.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="globe" aria-label="Interactive globe. Drag to rotate, scroll to zoom."></canvas>
+  <div id="tooltip" class="tooltip" hidden></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🌍</span>
+      <div>
+        <h1>Globe Quest</h1>
+        <p class="tag">Learn where every country is</p>
+      </div>
+    </div>
+
+    <nav class="modes" role="tablist">
+      <button class="mode active" data-mode="explore" role="tab">Explore</button>
+      <button class="mode" data-mode="find" role="tab">Find it</button>
+      <button class="mode" data-mode="name" role="tab">Name it</button>
+    </nav>
+
+    <div class="controls">
+      <label class="field">
+        <span>Region</span>
+        <select id="region"></select>
+      </label>
+    </div>
+  </header>
+
+  <!-- Explore controls -->
+  <section id="explorebar" class="floating explorebar">
+    <input id="search" list="country-list" placeholder="Search a country…" autocomplete="off">
+    <datalist id="country-list"></datalist>
+    <label class="check"><input type="checkbox" id="opt-labels"> Labels</label>
+    <label class="check"><input type="checkbox" id="opt-mastery"> My mastery map</label>
+    <label class="check"><input type="checkbox" id="opt-spin" checked> Spin</label>
+  </section>
+
+  <!-- Quiz setup -->
+  <section id="setup" class="floating setup" hidden>
+    <h2 id="setup-title">Find it</h2>
+    <p id="setup-desc" class="muted"></p>
+    <div class="setup-row">
+      <span class="label">Countries</span>
+      <div class="seg" id="seg-length">
+        <button data-len="10" class="active">10</button>
+        <button data-len="25">25</button>
+        <button data-len="all">All</button>
+      </div>
+    </div>
+    <div class="setup-row">
+      <span class="label">Order</span>
+      <div class="seg" id="seg-order">
+        <button data-order="smart" class="active" title="Countries you don't know yet come up more often">Smart</button>
+        <button data-order="random">Random</button>
+      </div>
+    </div>
+    <div class="setup-row" id="row-answer">
+      <span class="label">Answer by</span>
+      <div class="seg" id="seg-answer">
+        <button data-answer="choice" class="active">4 choices</button>
+        <button data-answer="type">Typing (hard)</button>
+      </div>
+    </div>
+    <div class="setup-row" id="row-hints">
+      <span class="label">Hints</span>
+      <div class="seg" id="seg-hints">
+        <button data-hints="on" class="active" title="After a miss, tell me the distance and direction">Direction</button>
+        <button data-hints="off">None</button>
+      </div>
+    </div>
+    <p class="pool muted" id="setup-pool"></p>
+    <button class="primary big" id="start">Start</button>
+  </section>
+
+  <!-- Quiz prompt -->
+  <section id="prompt" class="floating prompt" hidden>
+    <div class="prompt-head">
+      <span id="q-count" class="pill">1 / 10</span>
+      <span id="q-score" class="pill">0 pts</span>
+      <span id="q-streak" class="pill streak">🔥 0</span>
+      <button id="quit" class="ghost small" title="End round">End</button>
+    </div>
+    <div id="q-body" class="q-body"></div>
+    <div id="q-choices" class="choices"></div>
+    <form id="q-typeform" class="typeform" hidden autocomplete="off">
+      <input id="q-type" placeholder="Type the country name…" autocomplete="off" spellcheck="false">
+      <button class="primary" type="submit">Guess</button>
+      <button class="ghost" type="button" id="q-giveup">Show me</button>
+    </form>
+    <div id="q-feedback" class="feedback" aria-live="polite"></div>
+    <button id="next" class="primary" hidden>Next ⏎</button>
+  </section>
+
+  <!-- Round summary -->
+  <section id="summary" class="floating summary" hidden>
+    <h2>Round complete</h2>
+    <div class="stats" id="sum-stats"></div>
+    <div id="sum-missed"></div>
+    <div class="sum-actions">
+      <button class="primary" id="sum-again">Play again</button>
+      <button class="ghost" id="sum-missed-btn">Practice the ones I missed</button>
+    </div>
+  </section>
+
+  <!-- Side panel: country info + progress -->
+  <aside class="side">
+    <div id="info" class="card info" hidden></div>
+    <div class="card progress">
+      <div class="progress-head">
+        <h3>Your progress</h3>
+        <button id="reset" class="ghost small" title="Clear all progress">Reset</button>
+      </div>
+      <div id="progress-total"></div>
+      <div id="progress-regions"></div>
+      <p class="muted small">A country counts as <b>mastered</b> once you have found or named it on the first try three times in a row.</p>
+    </div>
+  </aside>
+
+  <div class="zoom">
+    <button id="zoom-in" title="Zoom in">+</button>
+    <button id="zoom-out" title="Zoom out">−</button>
+    <button id="zoom-reset" title="Reset view">⟲</button>
+  </div>
+
+  <div class="help muted small">Drag to spin · Scroll or pinch to zoom · Enter for next · 1–4 to pick</div>
+
+  <script src="vendor/d3.min.js"></script>
+  <script src="vendor/topojson-client.min.js"></script>
+  <script src="data/countries.js"></script>
+  <script src="data/world.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
